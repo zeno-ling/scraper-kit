@@ -128,7 +128,7 @@ async def acrawl(
     from pathlib import Path
 
     cfg = config or CrawlConfig()
-    for key in ("concurrency", "min_interval", "timeout", "retries"):
+    for key in ("concurrency", "min_interval", "timeout", "retries", "respect_delay", "user_agent"):
         if key in kwargs:
             setattr(cfg, key, kwargs[key])
 
