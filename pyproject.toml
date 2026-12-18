@@ -1,7 +1,7 @@
 [project]
 name = "scraper-kit"
 version = "0.1.0"
-description = "Add your description here"
+description = "异步并发分层爬虫工具集，遵守 robots.txt、限速、断点与校验"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
@@ -29,3 +29,6 @@ dev = [
     "pytest>=9.2.0",
     "pytest-asyncio>=1.0.0",
 ]
+
+[tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"

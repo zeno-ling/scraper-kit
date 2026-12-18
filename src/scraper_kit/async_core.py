@@ -120,6 +120,7 @@ async def acrawl(
     extractor: Callable[[str, str], dict[str, Any]] | None = None,
     config: CrawlConfig | None = None,
     checkpoint_path: str | None = None,
+    checkpoint: Checkpoint | None = None,
     _fetch: Callable[[str], Any] | None = None,
     **kwargs: Any,
 ) -> list[dict[str, Any]]:
@@ -131,8 +132,8 @@ async def acrawl(
         if key in kwargs:
             setattr(cfg, key, kwargs[key])
 
-    cp = None
-    if checkpoint_path is not None:
+    cp = checkpoint
+    if cp is None and checkpoint_path is not None:
         cp = Checkpoint(Path(checkpoint_path))
 
     fetcher = None if _fetch is not None else AsyncFetcher(config=cfg, checkpoint=cp)
