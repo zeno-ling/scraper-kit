@@ -21,7 +21,8 @@ from scraper_kit.rate import AsyncRateLimiter
 from scraper_kit.robots import AsyncRobotsGuard
 
 _RETRYABLE = retry_if_exception(
-    lambda exc: not isinstance(exc, (PermissionError, ValueError))
+    lambda exc: isinstance(exc, Exception)
+    and not isinstance(exc, (PermissionError, ValueError))
 )
 
 
@@ -86,7 +87,7 @@ class AsyncFetcher:
     ) -> str:
         if self.checkpoint and url in self.checkpoint:
             raise ValueError(f"URL 已在断点中: {url}")
-        if self.config.respect_delay:
+        if self.config.respect_robots:
             await self._guard.check(url)
         extra = await self._guard.delay(url) if self.config.respect_delay else 0.0
         await self._limiter.wait(url, extra)
@@ -128,7 +129,7 @@ async def acrawl(
     from pathlib import Path
 
     cfg = config or CrawlConfig()
-    for key in ("concurrency", "min_interval", "timeout", "retries", "respect_delay", "user_agent"):
+    for key in ("concurrency", "min_interval", "timeout", "retries", "respect_delay", "respect_robots", "user_agent"):
         if key in kwargs:
             setattr(cfg, key, kwargs[key])
 
@@ -136,7 +137,9 @@ async def acrawl(
     if cp is None and checkpoint_path is not None:
         cp = Checkpoint(Path(checkpoint_path))
 
-    fetcher = None if _fetch is not None else AsyncFetcher(config=cfg, checkpoint=cp)
+    # checkpoint 交给 acrawl 在校验成功后统一写入；fetcher 自身不写，
+    # 避免坏记录在校验前被记入断点、resume 时被永久跳过。
+    fetcher = None if _fetch is not None else AsyncFetcher(config=cfg)
 
     async def run_one(url: str, index: int):
         try:
@@ -156,7 +159,11 @@ async def acrawl(
             print(f"[失败] {url}: {exc}")
             return None
 
-        record = extractor(html, url) if extractor else {"url": url, "html": html}
+        try:
+            record = extractor(html, url) if extractor else {"url": url, "html": html}
+        except Exception as exc:
+            print(f"[提取失败] {url} (第 {index} 条): {exc}")
+            return None
         if model is not None:
             try:
                 record = model.model_validate(record).model_dump()

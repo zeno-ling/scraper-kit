@@ -125,7 +125,7 @@ class Fetcher:
             user_agent=ua,
             min_interval=min_interval,
             timeout=timeout,
-            respect_delay=respect_robots,
+            respect_robots=respect_robots,
         )
         self._inner = AsyncFetcher(config=self._config, checkpoint=checkpoint)
         self._asyncio = asyncio
@@ -175,9 +175,9 @@ def scrape(
     checkpoint = fetcher_kwargs.pop("checkpoint", None)
     config = CrawlConfig(
         user_agent=ua,
-        respect_delay=respect,
+        respect_robots=respect,
         **{k: v for k, v in fetcher_kwargs.items()
-           if k in ("min_interval", "timeout", "concurrency", "retries")},
+           if k in ("min_interval", "timeout", "concurrency", "retries", "respect_delay")},
     )
     return asyncio.run(
         acrawl(

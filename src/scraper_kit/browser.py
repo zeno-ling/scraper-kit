@@ -1,6 +1,7 @@
 """浏览器池：两套独立引擎，按主机复用 context，懒启动统一回收。"""
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 from urllib.parse import urlparse
 
@@ -60,20 +61,27 @@ class _PatchrightEngine:
         self._pw = None
         self._browser = None
         self._contexts: dict[str, object] = {}
+        self._lock = asyncio.Lock()
 
     async def _start(self):
-        if self._browser is None:
-            self._pw = await self._pw_factory().start()
-            self._browser = await self._pw.chromium.launch(headless=True)
+        async with self._lock:
+            if self._browser is None:
+                self._pw = await self._pw_factory().start()
+                self._browser = await self._pw.chromium.launch(headless=True)
+
+    async def _context(self, host: str):
+        async with self._lock:
+            ctx = self._contexts.get(host)
+            if ctx is None:
+                ctx = await self._browser.new_context()
+                self._contexts[host] = ctx
+            return ctx
 
     @asynccontextmanager
     async def new_page(self, url: str):
         await self._start()
         host = urlparse(url).netloc
-        ctx = self._contexts.get(host)
-        if ctx is None:
-            ctx = await self._browser.new_context()
-            self._contexts[host] = ctx
+        ctx = await self._context(host)
         page = await ctx.new_page()
         try:
             await page.goto(url, timeout=self._timeout * 1000, wait_until="domcontentloaded")
@@ -99,20 +107,27 @@ class _CamoufoxEngine:
         self._session = None
         self._browser = None
         self._contexts: dict[str, object] = {}
+        self._lock = asyncio.Lock()
 
     async def _start(self):
-        if self._browser is None:
-            self._session = self._factory(headless=True)
-            self._browser = await self._session.__aenter__()
+        async with self._lock:
+            if self._browser is None:
+                self._session = self._factory(headless=True)
+                self._browser = await self._session.__aenter__()
+
+    async def _context(self, host: str):
+        async with self._lock:
+            ctx = self._contexts.get(host)
+            if ctx is None:
+                ctx = self._browser  # Camoufox 自身充当 context
+                self._contexts[host] = ctx
+            return ctx
 
     @asynccontextmanager
     async def new_page(self, url: str):
         await self._start()
         host = urlparse(url).netloc
-        ctx = self._contexts.get(host)
-        if ctx is None:
-            ctx = self._browser  # Camoufox 自身充当 context
-            self._contexts[host] = ctx
+        ctx = await self._context(host)
         page = await ctx.new_page()
         try:
             await page.goto(url, timeout=self._timeout * 1000, wait_until="domcontentloaded")

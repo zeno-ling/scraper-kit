@@ -48,6 +48,30 @@ async def test_acrawl_concurrency_faster_than_serial():
 
 
 @pytest.mark.asyncio
+async def test_acrawl_checkpoint_written_after_validation(tmp_path, monkeypatch):
+    """真实 fetch 路径下坏记录不进断点（review 发现的 bug）。"""
+    from scraper_kit.async_core import AsyncFetcher
+
+    async def fake_get(self, url):
+        return url
+
+    monkeypatch.setattr(AsyncFetcher, "_get_http", fake_get)
+
+    cp = str(tmp_path / "cp.jsonl")
+    result = await acrawl(
+        ["https://a.com/good", "https://a.com/bad"],
+        extractor=lambda h, u: {"name": u, "count": 1 if "good" in u else "bad"},
+        model=Item,
+        checkpoint_path=cp,
+        respect_delay=False,
+        respect_robots=False,
+    )
+    assert len(result) == 1
+    body = (tmp_path / "cp.jsonl").read_text()
+    assert "good" in body and "bad" not in body
+
+
+@pytest.mark.asyncio
 async def test_acrawl_passthrough_layer_kwargs(monkeypatch):
     seen = []
 

@@ -38,6 +38,7 @@ async def test_e2e_concurrency():
         concurrency=3,
         min_interval=0.01,
         respect_delay=False,
+        respect_robots=False,
     )
     elapsed = time.monotonic() - start
     assert elapsed < 0.28, f"并发未生效: {elapsed}"
@@ -54,6 +55,7 @@ async def test_e2e_same_host_rate_limit():
         concurrency=3,
         min_interval=0.15,
         respect_delay=False,
+        respect_robots=False,
     )
     gaps = [b - a for a, b in zip(hits, hits[1:])]
     assert len(gaps) == 2, hits

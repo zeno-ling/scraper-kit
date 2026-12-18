@@ -16,4 +16,5 @@ class CrawlConfig:
     retries: int = 3
     cache_ttl: float = 24 * 3600
     respect_delay: bool = True
+    respect_robots: bool = True
     user_agent: str = DEFAULT_UA

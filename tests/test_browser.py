@@ -75,6 +75,68 @@ async def test_different_hosts_separate_contexts():
 
 
 @pytest.mark.asyncio
+async def test_real_engine_lock_prevents_duplicate_start():
+    """真实引擎在并发下只 launch 一次、每主机只建一个 context。"""
+    launches, new_contexts = [], []
+
+    class FakePage:
+        async def goto(self, *a, **k):
+            pass
+
+        async def wait_for_timeout(self, *a):
+            pass
+
+        async def content(self):
+            return "html"
+
+        async def close(self):
+            pass
+
+    class FakeCtx:
+        async def new_page(self):
+            return FakePage()
+
+    class FakeBrowser:
+        async def new_context(self):
+            await asyncio.sleep(0.01)
+            new_contexts.append(1)
+            return FakeCtx()
+
+        async def close(self):
+            pass
+
+    class FakeChromium:
+        async def launch(self, **k):
+            await asyncio.sleep(0.01)
+            launches.append(1)
+            return FakeBrowser()
+
+    class FakePW:
+        def __init__(self):
+            self.chromium = FakeChromium()
+
+        async def start(self):
+            await asyncio.sleep(0.01)
+            return self
+
+        async def stop(self):
+            pass
+
+    from scraper_kit.browser import _PatchrightEngine
+
+    eng = _PatchrightEngine(lambda: FakePW(), 20)
+
+    async def open_one():
+        async with eng.new_page("https://a.com/p"):
+            pass
+
+    await asyncio.gather(*[open_one() for _ in range(5)])
+    assert len(launches) == 1, launches
+    assert len(new_contexts) == 1, new_contexts
+    await eng.aclose()
+
+
+@pytest.mark.asyncio
 async def test_aclose_closes_both_engines():
     calls, ctxs = [], {}
     pw = make_engine("patchright", calls, ctxs)

@@ -72,6 +72,39 @@ async def test_network_error_retried_three_times():
 
 
 @pytest.mark.asyncio
+async def test_respect_delay_false_keeps_robots_check():
+    """关闭 Crawl-delay 不应同时关闭 robots.txt 合规检查。"""
+    f = AsyncFetcher(config=CrawlConfig(respect_delay=False, respect_robots=True))
+    checked = []
+
+    async def spy_check(url):
+        checked.append(url)
+
+    async def spy_delay(url):
+        return 0.0
+
+    f._guard.check = spy_check
+    f._guard.delay = spy_delay
+    f._get_http = Spy("http")
+    await f.fetch("https://a.com/p")
+    assert checked == ["https://a.com/p"]
+    await f.aclose()
+
+
+@pytest.mark.asyncio
+async def test_cancelled_error_not_retried():
+    import asyncio
+
+    f = local_fetcher()
+    spy = Spy("http", exc=asyncio.CancelledError(), fail_times=99)
+    f._get_http = spy
+    with pytest.raises(asyncio.CancelledError):
+        await f.fetch("https://a.com/p")
+    assert len(spy.calls) == 1
+    await f.aclose()
+
+
+@pytest.mark.asyncio
 async def test_checkpoint_hit_no_network(tmp_path):
     from scraper_kit.core import Checkpoint
     cp = Checkpoint(tmp_path / "cp.jsonl")
